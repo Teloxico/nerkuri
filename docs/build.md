@@ -13,7 +13,7 @@ Use Git, CMake 3.24 or newer, Ninja, a C++20 compiler and Python 3 for the comma
 ```sh
 git clone https://github.com/Teloxico/Resource-Management-System.git
 cd Resource-Management-System
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 cmake --build build --parallel 4
 ctest --test-dir build --output-on-failure --no-tests=error
 cmake --install build --component Nerkuri --prefix build/portable

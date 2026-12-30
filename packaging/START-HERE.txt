@@ -1,0 +1,20 @@
+Nerkuri
+
+Open Nerkuri.exe on Windows, Nerkuri.app on macOS or ./nerkuri on Linux.
+You can start the monitor with a regular account. Keep the other files
+with the program. The Windows gaming overlay uses the PresentMon folder.
+
+Click a peak in Overview to inspect a spike. Press Esc to return to live
+readings. Ctrl+K finds a page or process. Ctrl+M opens the floating view.
+
+Nerkuri starts in memory. To keep a recording, read RECORDER.md before
+running nerkuri-recorder. Keep your passphrase, reader key and public pin
+safe. Exports are plaintext.
+
+Open a terminal in this folder for the command-line tools.
+
+    Windows PowerShell    .\nerkuri-cli.exe --help
+    Linux or macOS        ./nerkuri-cli --help
+
+User guide and release notes
+https://github.com/Teloxico/Resource-Management-System

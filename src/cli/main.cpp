@@ -421,7 +421,7 @@ int main(int argc, char* argv[]) {
         };
 
         char buf[192];
-        hdr(("RESOURCE MONITOR  [" + md.systemInfo.osName + " | " + md.systemInfo.hostname + "]").c_str());
+        hdr(("Nerkuri  [" + md.systemInfo.osName + " | " + md.systemInfo.hostname + "]").c_str());
 
         // Health Score & Diagnostics Summary
         std::snprintf(buf, sizeof(buf), "%d / 100 (%s)  |  Bottlenecks: %zu  |  Security Findings: %zu",

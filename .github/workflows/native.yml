@@ -20,8 +20,9 @@ jobs:
             platform: Linux-x64
           - os: macos-26
             platform: macOS-arm64
-          - os: macos-26-intel
+          - os: macos-26
             platform: macOS-x64
+            options: -DCMAKE_OSX_ARCHITECTURES=x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -48,7 +49,7 @@ jobs:
       - name: Configure
         env:
           MACOSX_DEPLOYMENT_TARGET: '26.0'
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" ${{ matrix.options }}
       - name: Compile
         run: cmake --build build --parallel 4
       - name: Test
@@ -78,7 +79,11 @@ jobs:
           codesign --force --sign - Nerkuri/Nerkuri.app
           codesign --verify --strict Nerkuri/Nerkuri.app
           ./Nerkuri/nerkuri-cli --help
-          file Nerkuri/Nerkuri.app/Contents/MacOS/Nerkuri
+          arch=arm64
+          if [ "$PACKAGE" = Nerkuri-macOS-x64 ]; then arch=x86_64; fi
+          for binary in Nerkuri/Nerkuri.app/Contents/MacOS/Nerkuri Nerkuri/nerkuri-cli Nerkuri/nerkuri-recorder; do
+            lipo -verify_arch "$arch" "$binary"
+          done
           ditto -c -k --keepParent Nerkuri "$PACKAGE.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
