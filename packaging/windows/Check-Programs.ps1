@@ -1,8 +1,8 @@
 #Requires -Version 7.0
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Unsigned')]
 param(
     [Parameter(Mandatory)] [string] $Directory,
-    [switch] $Signed,
+    [Parameter(Mandatory,ParameterSetName='Signed')] [string] $OriginalDirectory,
     [switch] $IncludeHelper
 )
 
@@ -34,8 +34,21 @@ foreach ($name in $programs) {
         $info.FileVersion -cne $version -or $info.ProductVersion -cne $version) {
         throw "Unexpected file or version metadata for $name."
     }
-    if ($Signed) {
+    $pe = [System.Reflection.PortableExecutable.PEReader]::new($file.OpenRead())
+    try {
+        if ($pe.PEHeaders.CoffHeader.Machine -ne 'Amd64' -or $pe.PEHeaders.PEHeader.Magic -ne 'PE32Plus') {
+            throw "Expected an x64 executable for $name."
+        }
+    } finally { $pe.Dispose() }
+    if ($PSCmdlet.ParameterSetName -eq 'Signed') {
         Assert-Publisher $file.FullName 'SignPath Foundation'
+        if (!('Nerkuri.WindowsImage' -as [type])) {
+            Add-Type -Path "$PSScriptRoot/WindowsImage.cs"
+        }
+        $original = (Get-Item -LiteralPath (Join-Path $OriginalDirectory $name)).FullName
+        if ([Nerkuri.WindowsImage]::Digest($file.FullName) -ne [Nerkuri.WindowsImage]::Digest($original)) {
+            throw "Signed image differs from the submitted build for $name."
+        }
     } elseif ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne 'NotSigned') {
         throw "Expected an unsigned build of $name."
     }

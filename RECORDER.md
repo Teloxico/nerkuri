@@ -10,9 +10,11 @@ Open PowerShell as your normal account in the extracted Windows package folder. 
 
 ```powershell
 $exe = (Resolve-Path .\nerkuri-recorder.exe).Path
-$vault = Join-Path $env:LOCALAPPDATA 'Nerkuri-Private'
+$vault = Join-Path $env:USERPROFILE 'Nerkuri-Private'
 & $exe init --vault $vault
 ```
+
+In a packaged Windows installation, keep vaults outside AppData. [Windows can remove redirected files during uninstall](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes). If you already have a vault, continue using its original path and back it up with the writer stopped.
 
 Type a long, unique passphrase twice in the hidden prompt. **Save the printed 96-character pin separately**, for example in a password manager. The pin is public and identifies the enrolled keys. Copy only the characters after `pin=`. On subsequent runs, reuse the original pin.
 
@@ -117,7 +119,7 @@ The Windows GUI records each completed GPU query at most once per history stream
 
 **Ownership and throughput are different.** The coverage field describes a sample. `ownership_only` does not establish whether bytes were sent. A measured zero is distinct from no reading. Socket counters only describe matched connections. Unseen, short-lived, shared, recycled or protected sockets can be missing. Loopback, acknowledgements, tunnels and proxies prevent reconciliation with hardware-interface totals. Addresses cannot identify content, intent or an ultimate recipient.
 
-- Windows reads [IP Helper ESTATS](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getpertcpconnectionestats) for up to 256 established TCP candidates per sample, rotating with overlap. Most connections may have counters disabled. Only explicitly adding `--enable-estats` with `--process-network` permits [enabling counters](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-setpertcpconnectionestats) under existing administrator rights. They can remain active until connection close. No Windows UDP byte attribution.
+- Windows reads [IP Helper ESTATS](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getpertcpconnectionestats) for up to 256 established TCP candidates per sample, rotating with overlap. Most connections may have counters disabled. Packaged installations only read existing counters. In the portable build, explicitly adding `--enable-estats` with `--process-network` permits [enabling counters](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-setpertcpconnectionestats) under existing administrator rights. They can remain active until connection close. No Windows UDP byte attribution.
 - Linux uses socket diagnostics and TCP_INFO with a procfs fallback. Attribution requires a surviving socket, stable process generation and a unique visible owner. Like Windows, `tcp_ack` outbound means acknowledged bytes. UDP owners can be listed without byte rates.
 - macOS uses a bounded numeric [nettop](https://keith.github.io/xcode-man-pages/nettop.1.html) sample pair, approximately three seconds apart. `process_bytes` can include TCP, UDP and loopback. Cached samples are marked. There may be gaps between pairs. Do not integrate cached rates as fresh measurements. Native verification is still required.
 

@@ -144,7 +144,10 @@ jobs:
       - name: Check the Windows build and isolate the three signing inputs
         id: check
         shell: pwsh
+        env:
+          CONFIGURED: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_POLICY_SLUG != '' && vars.SIGNPATH_CONFIGURATION_SLUG != '' }}
         run: |
+          if ($env:CONFIGURED -ne 'true') { throw 'Complete the SignPath environment settings in docs/releasing.md.' }
           Expand-Archive -LiteralPath Nerkuri-Windows-x64.zip -DestinationPath .
           $version = & ./packaging/windows/Check-Programs.ps1 -Directory Nerkuri -IncludeHelper
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -174,9 +177,9 @@ jobs:
       - name: Verify the publisher, timestamps and contents before packaging
         shell: pwsh
         run: |
-          & ./packaging/windows/Check-Programs.ps1 -Directory signed -Signed
+          & ./packaging/windows/Check-Programs.ps1 -Directory signed -OriginalDirectory unsigned
           Get-ChildItem -LiteralPath signed -File | Copy-Item -Destination Nerkuri -Force
-          & ./packaging/windows/Check-Programs.ps1 -Directory Nerkuri -Signed -IncludeHelper
+          & ./packaging/windows/Check-Programs.ps1 -Directory Nerkuri -OriginalDirectory unsigned -IncludeHelper
           New-Item -ItemType Directory final
           Compress-Archive Nerkuri final/Nerkuri-Windows-x64.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -205,11 +208,17 @@ jobs:
         with:
           pattern: Nerkuri-*
           path: builds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Store-x64-unsigned
+          path: store
       - name: Assemble the four exact archives and their checksums
         shell: bash
         env:
           WINDOWS_ARTIFACT: ${{ inputs.sign_windows && 'Nerkuri-Windows-signed' || 'Nerkuri-Windows-x64' }}
         run: |
+          packages=(store/*.msix)
+          [[ ${#packages[@]} == 1 && -s ${packages[0]} && -f ${packages[0]} && ! -L ${packages[0]} ]]
           mkdir release
           for file in Nerkuri-{Linux-x64.tar.gz,Windows-x64.zip,macOS-arm64.zip,macOS-x64.zip}; do
             folder="${file%%.*}"
@@ -224,14 +233,16 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         id: attest
         with:
-          subject-path: 'release/*'
-      - name: Verify all five subjects against the source commit and workflow
+          subject-path: |
+            release/*
+            store/*.msix
+      - name: Verify each file against the source commit and workflow
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         shell: bash
         run: |
-          for file in release/*; do
+          for file in release/* store/*.msix; do
             gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/native.yml" \
               --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners

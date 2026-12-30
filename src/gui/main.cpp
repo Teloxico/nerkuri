@@ -470,7 +470,7 @@ int main(int argc, char** argv) {
                     "Default session is memory only. --no-db also skips periodic RAM snapshots.\n"
                     "Use nerkuri-recorder init first. A vault records encrypted history unless --view-only.\n"
                     "--unlock reads recent history once. Password input is hidden or supplied by pipe.\n"
-                    "Windows --enable-estats may enable TCP counters until socket close with existing rights.");
+                    "Portable Windows builds with --enable-estats may enable TCP counters until socket close with existing rights.");
                 return EXIT_SUCCESS;
             } else invalid();
         }

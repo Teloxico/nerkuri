@@ -11,7 +11,7 @@ Use [Native builds](https://github.com/Teloxico/nerkuri/actions/workflows/native
 
 ## Microsoft Store
 
-The workflow uses Microsoft's Windows SDK to validate, pack and unpack a desktop MSIX. It checks every file against the staged copy. **Store-x64-unsigned** is a separate artifact. Its default `-preview.msix` uses a local identity. Keep it out of public downloads.
+The workflow uses Microsoft's Windows SDK to validate, pack and unpack a desktop MSIX. It checks every file against the staged copy. **Store-x64-unsigned** is a separate artifact. Its MSIX has a GitHub attestation you can [verify](../CODE_SIGNING.md) before uploading to Partner Center. Its default `-preview.msix` uses a local identity. Keep it out of public downloads.
 
 For a local preview, use PowerShell 7.3 or later with a Windows SDK installed. Start at the repository root with a fresh [Windows install directory and the verified PresentMon helper](build.md#windows-frame-capture). Choose an empty output folder. The script will not overwrite a previous package.
 
@@ -33,9 +33,9 @@ Reserve **Nerkuri** in [Partner Center](https://storedeveloper.microsoft.com/). 
 
 Set all three variables and select **Use the assigned Partner Center identity** when running the workflow, or pass all three parameters locally. If the reserved display name differs, update both the manifest and the artwork before submission. Use the [public privacy policy URL](https://github.com/Teloxico/nerkuri/blob/main/PRIVACY.md). Confirm Store analytics and error-report settings, update disclosures for any publisher data you accept, and complete the support, accessibility, screenshot and age-rating fields.
 
-**Capability explanation for certification.** Nerkuri is a native desktop app. It uses `runFullTrust` to read process, hardware and network information available to the signed-in user, render a floating desktop window and launch the local frame timing helper on request. It requests no administrator privileges. Packaged installations can read available TCP counters and cannot turn them on with `--enable-estats`. Frame timing requires existing trace access. System readings still work without it.
+**Capability explanation for certification.** Nerkuri is a native desktop app. It uses `runFullTrust` to read process, hardware and network information available to the signed-in user, render a floating desktop window and launch the local frame timing helper on request. Within existing user permissions, users can adjust priority, processor affinity and EcoQoS, create automation rules and confirm termination of a process or its tree. Nerkuri requests no administrator privileges. Packaged installations can read available TCP counters and cannot turn them on with `--enable-estats`. Frame timing requires existing trace access. System readings still work without it.
 
-Before submitting, test through an authorized signing and installation channel on a clean Windows account. Run the Windows App Certification Kit. Check that only Nerkuri appears in Start, its taskbar icon groups correctly, and `nerkuri-cli.exe --help` and `nerkuri-recorder.exe --help` work from another directory. Test the HUD with and without trace access, user-selected vault paths, upgrades, uninstall and preservation of user-owned files. Use official certification results to resolve any capability concerns. Do not disable signature checks or distribute a test certificate.
+Before submitting, test through an authorized signing and installation channel on a clean Windows account. Run the Windows App Certification Kit. Check that only Nerkuri appears in Start, its taskbar icon groups correctly, and `nerkuri-cli.exe --help` and `nerkuri-recorder.exe --help` work from another directory. Use disposable test processes to check priority, affinity, EcoQoS, automation and termination prompts. Test the HUD with and without trace access, user-selected vault paths, upgrades, uninstall and preservation of user-owned files. Use official certification results to resolve any capability concerns. Do not disable signature checks or distribute a test certificate.
 
 ## SignPath for portable Windows executables
 
@@ -43,14 +43,14 @@ Before submitting, test through an authorized signing and installation channel o
 
 After approval, configure the [GitHub integration](https://docs.signpath.io/trusted-build-systems/github) and import [signpath.xml](../packaging/windows/signpath.xml). Require a trusted GitHub-hosted build of this repository on `main` and manual approval for every production request. The configuration checks the three filenames, publisher metadata and version. The workflow passes the version from the built files after comparing it with CMake. The outer archive is GitHub's normal artifact ZIP. Its root contains only the three Nerkuri executables.
 
-Create a GitHub environment named `signpath`. Restrict deployments to `main`, require maintainer review, and protect the branch and workflow changes. Confirm these controls **before** adding the secret. An environment name alone supplies no protection.
+The [signpath environment](https://github.com/Teloxico/nerkuri/settings/environments) restricts deployments to the `main` branch and requires approval from Teloxico. Retain these restrictions and protect branch and workflow changes. Confirm these controls **before** adding the secret. An environment name alone supplies no protection.
 
 | Kind | Environment entries |
 | --- | --- |
 | Secret | `SIGNPATH_API_TOKEN` for the signing request submitter only |
 | Variables | `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_POLICY_SLUG`, `SIGNPATH_CONFIGURATION_SLUG` |
 
-Select **Request production signatures** on a manual main-branch run. Review the revision and the three inputs in SignPath before approving. The job allows 55 minutes for completion. It requires timestamped Authenticode signatures from SignPath Foundation and checks Intel's signature and pinned hash independently. Complete an approved end-to-end test before announcing signed builds.
+Select **Request production signatures** on a manual main-branch run. Review the revision and the three inputs in SignPath before approving. The job allows 55 minutes for completion. It requires timestamped Authenticode signatures from SignPath Foundation and compares each Windows image digest with the input to signing. It checks Intel's signature and pinned hash independently. Complete an approved end-to-end test before announcing signed builds.
 
 ## Removal
 

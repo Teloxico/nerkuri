@@ -55,7 +55,7 @@ For longer sessions, use **nerkuri-recorder**. Pick separate intervals for CPU, 
 
 [Make your first recording](RECORDER.md) · [Understand coverage](docs/monitoring.md) · [Report a problem](SECURITY.md)
 
-[Privacy](PRIVACY.md) · [Verify downloads and read the code signing policy](CODE_SIGNING.md) · [Package a release](docs/releasing.md)
+[Privacy](PRIVACY.md) · [Code signing policy](CODE_SIGNING.md) · [Package a release](docs/releasing.md)
 
 ## License
 

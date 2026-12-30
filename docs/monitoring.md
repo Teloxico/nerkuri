@@ -14,7 +14,7 @@ In **Network → By process**, open **View** and request live rates. Allow at le
 
 | Platform | Where the readings come from | What can be missing |
 | --- | --- | --- |
-| Windows | IP Helper reports owners. TCP ESTATS can supply byte counters. | An ordinary account may see owners only. `--enable-estats` requires existing administrative rights and can leave counters on until the socket closes. |
+| Windows | IP Helper reports owners. TCP ESTATS can supply byte counters. | An ordinary account may see owners only. Packaged installations read existing counters only. In portable builds, `--enable-estats` requires existing administrative rights and can leave counters on until the socket closes. |
 | Linux | Socket diagnostics and TCP_INFO supply acknowledged and received bytes. | Other users' sockets, shared sockets and short connections may lack a single measurable owner. |
 | macOS | The optional system `nettop` provider reports process totals. | A process total doesn't tell you how much went to each address. |
 

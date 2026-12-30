@@ -223,7 +223,7 @@ static void printUsage(const char* prog) {
               << "  --no-anonymize     Create a PRIVATE full diagnostic report\n"
               << "  --interval <ms>    Sampling interval in milliseconds (default: 1000, min: 250)\n"
               << "  --no-gpu           Skip GPU telemetry and driver discovery\n"
-              << "  --enable-estats    Windows, opt in to enabling TCP stats until close (admin)\n"
+              << "  --enable-estats    Portable Windows, enable TCP stats until close (admin)\n"
               << "  --tcp-detail       Include visible owners and available rates with --json\n"
               << "  --no-db            Disable even temporary session tables\n"
               << "  --export <dir>     Opt in to RAM tables and plaintext CSV on exit\n"

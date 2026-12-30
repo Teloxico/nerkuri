@@ -43,7 +43,7 @@ original columns by default. Use --schema extended for all detail fields.
 --network-cache opts into Windows adapter caching with periodic reconciliation.
 --rotate-mib seals encrypted segments without dropping old history.
 --process-network records PID, name, visible socket counts and available rates.
---endpoints additionally records socket addresses. --enable-estats is Windows-only,
+--endpoints additionally records socket addresses. --enable-estats is for portable Windows builds,
 requires existing administrator rights and can enable TCP counters until socket close.
 --processes, --gpu and --npu collect process and device records. These extra streams default
 to 5000 ms and at most 64 rows per type per sample. Timeline records include coverage.
