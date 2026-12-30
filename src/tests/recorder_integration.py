@@ -85,14 +85,15 @@ class Recorder(unittest.TestCase):
     def test_refuses_linked_wal(self):
         original = self.record()["receipt"]
         alias = self.vault / "archive.db-wal"
-        other = self.root / "unrelated"
-        other.write_bytes(b"untouched")
-        other.chmod(0o600)
-        os.link(other, alias)
+        # A vault key already has valid owner-only permissions. Only the
+        # extra link should disqualify the file as a SQLite sidecar.
+        key = self.vault / "reader.key"
+        original_key = key.read_bytes()
+        os.link(key, alias)
         self.invoke("verify", ok=False)
         self.invoke("record", "--duration-ms", 200, ok=False)
-        self.assertTrue(alias.samefile(other))
-        self.assertEqual(other.read_bytes(), b"untouched")
+        self.assertTrue(alias.samefile(key))
+        self.assertEqual(key.read_bytes(), original_key)
         alias.unlink()
         self.assertEqual(self.receipt(), original)
 

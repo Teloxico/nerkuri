@@ -2,7 +2,7 @@
 
 Watch system activity live. Find the process behind a spike. Keep an encrypted history.
 
-**[Downloads](https://github.com/Teloxico/Resource-Management-System/releases)** · [Recorder guide](RECORDER.md) · [What's new](CHANGELOG.md) · [Build from source](docs/build.md)
+**[Downloads](https://github.com/Teloxico/nerkuri/releases)** · [Recorder guide](RECORDER.md) · [What's new](CHANGELOG.md) · [Build from source](docs/build.md)
 
 ![Nerkuri inspecting a spike in the timeline, then showing network activity by process and the selected process's connections](docs/images/nerkuri.gif)
 
@@ -14,11 +14,11 @@ Extract the whole archive. Start with your normal user account. The dashboard ke
 
 | Download | Open | Requirements |
 | --- | --- | --- |
-| [Windows x64](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-Windows-x64.zip) | `Nerkuri.exe` | x64, Direct3D 11 |
-| [Linux x64](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-Linux-x64.tar.gz) | `./nerkuri` | x64, built on Ubuntu 24.04, X11 or XWayland and OpenGL 3.3 |
-| [Apple silicon](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-macOS-arm64.zip) · [Intel Mac](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-macOS-x64.zip) | `Nerkuri.app` | macOS 26 |
+| [Windows x64](https://github.com/Teloxico/nerkuri/releases/download/v1.2.0-beta.1/Nerkuri-Windows-x64.zip) | `Nerkuri.exe` | x64, Direct3D 11 |
+| [Linux x64](https://github.com/Teloxico/nerkuri/releases/download/v1.2.0-beta.1/Nerkuri-Linux-x64.tar.gz) | `./nerkuri` | x64, built on Ubuntu 24.04, X11 or XWayland and OpenGL 3.3 |
+| [Apple silicon](https://github.com/Teloxico/nerkuri/releases/download/v1.2.0-beta.1/Nerkuri-macOS-arm64.zip) · [Intel Mac](https://github.com/Teloxico/nerkuri/releases/download/v1.2.0-beta.1/Nerkuri-macOS-x64.zip) | `Nerkuri.app` | macOS 26 |
 
-[Check the file hashes](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/SHA256SUMS.txt) before opening a download. These are beta builds. Windows packages are unsigned. Mac builds have a local signature and no Apple notarization. If your computer blocks the download, [build from source](docs/build.md) or follow your organization's software policy.
+[Check the file hashes](https://github.com/Teloxico/nerkuri/releases/download/v1.2.0-beta.1/SHA256SUMS.txt) before opening a download. These are beta builds. Windows packages are unsigned. Mac builds have a local signature and no Apple notarization. If your computer blocks the download, [build from source](docs/build.md) or follow your organization's software policy.
 
 ## Investigate a slowdown
 

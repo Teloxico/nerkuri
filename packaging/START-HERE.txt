@@ -17,4 +17,4 @@ Open a terminal in this folder for the command-line tools.
     Linux or macOS        ./nerkuri-cli --help
 
 User guide and release notes
-https://github.com/Teloxico/Resource-Management-System
+https://github.com/Teloxico/nerkuri
