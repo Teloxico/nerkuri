@@ -82,6 +82,20 @@ class Recorder(unittest.TestCase):
         self.export("all.csv", "csv", ok=False)
         self.assertEqual((self.root / "all.csv").read_bytes(), original)
 
+    def test_refuses_linked_wal(self):
+        original = self.record()["receipt"]
+        alias = self.vault / "archive.db-wal"
+        other = self.root / "unrelated"
+        other.write_bytes(b"untouched")
+        other.chmod(0o600)
+        os.link(other, alias)
+        self.invoke("verify", ok=False)
+        self.invoke("record", "--duration-ms", 200, ok=False)
+        self.assertTrue(alias.samefile(other))
+        self.assertEqual(other.read_bytes(), b"untouched")
+        alias.unlink()
+        self.assertEqual(self.receipt(), original)
+
     def test_rollback_and_modified_batch(self):
         first = self.record()["receipt"]
         snapshot = self.db.read_bytes()

@@ -14,6 +14,9 @@ using Path = std::filesystem::path;
 void createVault(const Path&);
 void checkVault(const Path&);
 void checkFile(const Path&);
+#ifdef _WIN32
+void prepareWalFiles(const Path& directory);
+#endif
 void readFile(const Path&, std::span<uint8_t>);
 void saveFile(const Path&, std::span<const uint8_t>);
 Path checkedDestination(const Path&);

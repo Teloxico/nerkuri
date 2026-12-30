@@ -216,6 +216,30 @@ void checkFile(const Path& path) {
 #endif
 }
 
+#ifdef _WIN32
+void prepareWalFiles(const Path& directory) {
+    // SQLite uses the token's default owner for new files. In an elevated
+    // session that can be the Administrators group instead of the user.
+    // A reader may also need to create these files. Never replace or change
+    // the permissions of an existing sidecar, including after a crash.
+    PrivateAccess access;
+    for (auto name : {L"archive.db-wal", L"archive.db-shm"}) {
+        const auto path = directory / name;
+        const auto handle = CreateFileW(path.c_str(), GENERIC_WRITE | READ_CONTROL,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &access.sa, CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (handle == invalid) {
+            const auto error = GetLastError();
+            require(error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS);
+            checkFile(path);
+        } else {
+            File created(handle);
+            require(valid(created.h, false));
+        }
+    }
+}
+#endif
+
 void readFile(const Path& path, std::span<uint8_t> bytes) {
     File f(openFile(path, false));
     require(valid(f.h, false) && f.size() == bytes.size());

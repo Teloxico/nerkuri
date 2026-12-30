@@ -88,6 +88,9 @@ struct Database {
     }
     Database(const Path& directory, bool write) : root(directory) {
         checkFiles();
+#ifdef _WIN32
+        prepareWalFiles(root);
+#endif
         auto path = (root / "archive.db").u8string();
         int flags = SQLITE_OPEN_NOFOLLOW | SQLITE_OPEN_FULLMUTEX |
                     (write ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READONLY);
@@ -215,6 +218,10 @@ using BatchReader = std::function<void(int64_t,View,View)>;
 Head scan(Database& db, const Identity& id, std::string_view checkpoint,
           Layout* layout=nullptr, const BatchReader& reader={}) {
     const auto format=db.scalar("PRAGMA user_version");
+#ifdef _WIN32
+    // The last connection can remove WAL files until this snapshot is held.
+    db.checkFiles();
+#endif
     check((format==1 || format==2) &&
           db.scalar("SELECT count(*) FROM sqlite_schema WHERE type IN ('trigger','view')")==0);
     Head head{0,id.pin};
@@ -584,12 +591,19 @@ std::string initialize(const Path& root, std::string_view password) {
     Identity id(root,pin);
     Signer signer(root);
     saveFile(root / "archive.db",{});
+#ifdef _WIN32
+    // SQLite briefly uses a rollback journal while switching to WAL.
+    saveFile(root / "archive.db-journal",{});
+#endif
     Database db(root,true);
     Transaction txn(db,true);
     db.exec("CREATE TABLE batches(seq INTEGER PRIMARY KEY,payload BLOB NOT NULL) STRICT;"
             "CREATE TABLE head(id INTEGER PRIMARY KEY CHECK(id=1),seq INTEGER NOT NULL,"
             "digest BLOB NOT NULL,signature BLOB NOT NULL) STRICT;"
             "PRAGMA user_version=1;");
+#ifdef _WIN32
+    db.checkFiles();
+#endif
     Head{0,id.pin}.save(db,id,signer);
     txn.commit();
     return pin;
