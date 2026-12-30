@@ -25,6 +25,12 @@ public:
      * @return Most recent MemorySnapshot.
      */
     virtual MemorySnapshot snapshot() const = 0;
+
+    // Configure before the first update if the caller has a process collector.
+    void useExternalProcesses() noexcept { scanProcesses_ = false; }
+    static void rankProcesses(MemorySnapshot& memory, const ProcessSnapshot& processes);
+protected:
+    bool scanProcesses_ = true;
 };
 
 /**

@@ -1,6 +1,7 @@
 /**
  * @file process_linux.h
- * @brief Linux implementation of the ProcessManager interface.
+ * @brief Hardened Linux process manager with numeric UID display,
+ *        starttime PID-reuse protection, safe signed stat parsing, and kill guards.
  */
 
 #pragma once
@@ -9,71 +10,58 @@
 
 #include "process_common.h"
 
-#include <vector>
-#include <unordered_map>
-#include <mutex>
 #include <chrono>
-#include <string>
 #include <cstdint>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 
-/**
- * @class LinuxProcessManager
- * @brief Gathers process metrics on Linux via /proc filesystem.
- *
- * Iterates /proc/[pid]/ directories to read stat, status, cmdline,
- * and io files. Computes CPU% from utime/stime deltas.
- */
 class LinuxProcessManager : public ProcessManager {
 public:
     LinuxProcessManager();
-    ~LinuxProcessManager() override;
+    ~LinuxProcessManager() override = default;
 
-    void             update()                               override;
-    ProcessSnapshot  snapshot() const                       override;
-    bool             killProcess(int pid)                   override;
-    bool             setProcessPriority(int pid, int pri)   override;
+    void            update()                                  override;
+    ProcessSnapshot snapshot() const                          override;
+    bool            killProcess(int pid, uint64_t startTime = 0)                      override;
+    bool            setProcessPriority(int pid, int pri, uint64_t startTime = 0)      override;
+    bool            setProcessAffinity(int pid, uint64_t mask, uint64_t startTime = 0) override;
+    bool            setProcessEfficiencyMode(int pid, bool en, uint64_t startTime = 0) override;
+
+    bool canRestorePriority(int pid, int previous) const override;
 
 private:
-    // ---- per-process CPU delta tracking ----
+    bool canControl(int pid, uint64_t startTime) const;
     struct CpuTicks {
-        unsigned long long utime = 0;
-        unsigned long long stime = 0;
+        unsigned long long startTime = 0;
+        unsigned long long utime     = 0;
+        unsigned long long stime     = 0;
     };
 
-    // ---- per-process I/O delta tracking ----
     struct IoBytes {
-        int64_t readBytes  = 0;
-        int64_t writeBytes = 0;
+        unsigned long long startTime  = 0;
+        uint64_t           readBytes  = 0;
+        uint64_t           writeBytes = 0;
+        bool               denied = false;
     };
 
-    // ---- helpers ----
-    bool parseStat(int pid, ProcessInfo& info, CpuTicks& ticks) const;
-    bool parseStatus(int pid, ProcessInfo& info) const;
+    bool        parseStat(int pid, ProcessInfo& info, CpuTicks& ticks) const;
+    bool        parseStatus(int pid, ProcessInfo& info);
     std::string parseCmdline(int pid) const;
-    bool parseIo(int pid, IoBytes& ioOut) const;
-    std::string uidToName(unsigned int uid) const;
+    bool        parseIo(int pid, IoBytes& ioOut) const;
+    int         countOpenFds(int pid) const;
+    std::string uidToName(unsigned int uid);
 
-    // ---- state ----
     mutable std::mutex mtx_;
     ProcessSnapshot    snap_;
 
-    /// Previous utime+stime per PID for CPU% delta computation.
-    std::unordered_map<int, CpuTicks> prevTicks_;
-
-    /// Previous I/O bytes per PID for rate computation.
-    std::unordered_map<int, IoBytes> prevIo_;
-
-    /// Wall-clock timestamp of the previous update() call.
-    std::chrono::steady_clock::time_point prevWall_;
-    bool hasPrevSample_ = false;
-
-    /// Clock ticks per second (from sysconf).
-    long clkTck_ = 100;
-
-    /// Number of logical processors.
-    int numProcessors_ = 1;
-
-    /// Total physical memory in bytes (for memoryPercent).
+    std::unordered_map<int, CpuTicks>        prevTicks_;
+    std::unordered_map<int, IoBytes>         prevIo_;
+    std::chrono::steady_clock::time_point    prevWall_;
+    bool     hasPrevSample_ = false;
+    long     clkTck_        = 100;
+    int      numProcessors_ = 1;
+    int      selfPid_       = 0;
     uint64_t totalMemBytes_ = 0;
 };
 

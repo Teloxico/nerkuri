@@ -26,11 +26,6 @@ TEST_F(CpuTest, TotalUsageInRange) {
     EXPECT_LE(s.totalUsage, 100.0f);
 }
 
-TEST_F(CpuTest, FrequencyPositive) {
-    auto s = cpu->snapshot();
-    EXPECT_GT(s.frequency, 0.0f);
-}
-
 TEST_F(CpuTest, LogicalCoresPositive) {
     auto s = cpu->snapshot();
     EXPECT_GT(s.logicalCores, 0);

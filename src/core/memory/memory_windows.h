@@ -1,6 +1,11 @@
 /**
  * @file memory_windows.h
- * @brief Windows implementation of the Memory interface.
+ * @brief Accurate, zero-overhead Windows memory monitor.
+ *
+ * Uses GlobalMemoryStatusEx, GetPerformanceInfo, NtQuerySystemInformation
+ * (SystemPagefileInformation for exact 0-100% swap, SystemPerformanceInformation
+ * for page faults, and SystemProcessInformation for top-5 consumers without
+ * OpenProcess privilege denials).
  */
 
 #pragma once
@@ -9,66 +14,50 @@
 
 #include "memory_common.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
-#include <psapi.h>
-#include <pdh.h>
 
-#include <vector>
+#include <chrono>
+#include <cstdint>
 #include <mutex>
 #include <string>
-#include <chrono>
+#include <vector>
 
-#pragma comment(lib, "psapi.lib")
-#pragma comment(lib, "pdh.lib")
-
-/**
- * @brief Collects memory metrics on Windows using GlobalMemoryStatusEx, GetPerformanceInfo, PDH counters, and EnumProcesses.
- */
 class WindowsMemory : public Memory {
 public:
     WindowsMemory();
-    ~WindowsMemory() override;
+    ~WindowsMemory() override = default;
 
-    /**
-     * @brief Sample all memory metrics and update the internal snapshot.
-     */
-    void           update()                  override;
-
-    /**
-     * @brief Return a thread-safe copy of the latest snapshot.
-     * @return Current MemorySnapshot.
-     */
-    MemorySnapshot snapshot() const          override;
+    void           update()         override;
+    MemorySnapshot snapshot() const override;
 
 private:
-    std::chrono::steady_clock::time_point lastProcessScan_; ///< Last time process list was scanned.
-    static constexpr int kProcessScanIntervalSec = 5;       ///< Seconds between process scans.
-    std::string cachedTopName_;                              ///< Name of the top-memory process.
-    uint64_t    cachedTopMem_ = 0;                           ///< Working set of the top process in bytes.
-    std::vector<MemorySnapshot::TopProcess> cachedTopProcs_; ///< Cached top-5 processes.
+    using PfnNtQuerySystemInformation = LONG (WINAPI*)(ULONG, PVOID, ULONG, PULONG);
+    PfnNtQuerySystemInformation fnNtQuerySysInfo_ = nullptr;
 
-    std::chrono::steady_clock::time_point prevTime_;         ///< Timestamp of previous update call.
+    void queryExactPagefile(uint64_t pageSize, uint64_t& outTotal, uint64_t& outUsed) const;
+    void scanTopProcesses(std::string& outName, uint64_t& outMem,
+                          std::vector<MemorySnapshot::TopProcess>& topProcs) const;
 
-    PDH_HQUERY   pdhQuery_         = nullptr;  ///< PDH query handle.
-    PDH_HCOUNTER pageFaultCounter_ = nullptr;  ///< PDH counter for page faults/sec.
-    PDH_HCOUNTER cacheBytesCounter_ = nullptr; ///< PDH counter for cache bytes.
-    bool         pdhReady_  = false;           ///< True when PDH counters are ready.
-    bool         firstCollect_ = true;         ///< True until the first PDH collection completes.
+    std::chrono::steady_clock::time_point lastProcessScan_;
+    static constexpr int kProcessScanIntervalSec = 3;
+    std::string cachedTopName_;
+    uint64_t    cachedTopMem_ = 0;
+    std::vector<MemorySnapshot::TopProcess> cachedTopProcs_;
 
-    static constexpr size_t kMaxHistory = 300; ///< Max usage-history samples kept.
-    std::vector<float> usageHistory_;          ///< Rolling memory usage percentages.
+    uint32_t prevPageFaults_ = 0;
+    uint32_t prevPageReads_  = 0;
+    uint32_t prevPageWrites_ = 0;
+    bool     hasPrevPerf_    = false;
+    std::chrono::steady_clock::time_point prevTime_;
 
-    mutable std::mutex mutex_;                 ///< Guards current_ for thread safety.
-    MemorySnapshot     current_;               ///< Latest snapshot, protected by mutex_.
+    static constexpr size_t kMaxHistory = 300;
+    std::vector<float> usageHistory_;
 
-    /**
-     * @brief Enumerate running processes and find the top 5 by working set.
-     * @param outName  Name of the single highest-memory process.
-     * @param outMem   Working set size in bytes of that process.
-     * @param topProcs Populated with up to 5 top processes.
-     */
-    void scanTopProcess(std::string& outName, uint64_t& outMem,
-                        std::vector<MemorySnapshot::TopProcess>& topProcs);
+    mutable std::mutex mutex_;
+    MemorySnapshot     current_;
 };
 
-#endif
+#endif // _WIN32

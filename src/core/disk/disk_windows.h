@@ -1,6 +1,7 @@
 /**
  * @file disk_windows.h
- * @brief Windows disk monitoring implementation using Win32 and PDH.
+ * @brief Windows disk monitoring with hotplug PDH I/O, latency/queue depth,
+ *        and IOCTL_STORAGE_QUERY_PROPERTY hardware metadata (model, NVMe/SATA, SSD/HDD, temp).
  */
 
 #pragma once
@@ -9,78 +10,87 @@
 
 #include "disk_common.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <pdh.h>
 
+#include <atomic>
+#include <chrono>
 #include <mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-#pragma comment(lib, "pdh.lib")
+namespace rm::storage {
+NvmeHealth decodeNvmeResponse(std::span<const BYTE> bytes);
+std::string healthSummary(const NvmeHealth& health);
+DWORD singleDiskNumber(std::span<const BYTE> volumeExtents);
+}
 
-/**
- * @brief Windows disk monitor using GetDiskFreeSpaceEx and PDH I/O counters.
- */
 class WindowsDisk : public Disk {
 public:
     WindowsDisk();
     ~WindowsDisk() override;
 
-    /**
-     * @brief Refresh disk space and I/O rate data from the OS.
-     */
-    void         update()                override;
-
-    /**
-     * @brief Return a thread-safe copy of the current snapshot.
-     * @return Latest DiskSnapshot.
-     */
-    DiskSnapshot snapshot() const        override;
+    void         update()         override;
+    DiskSnapshot snapshot() const override;
+    void requestHealthRefresh() override { refreshHealth_.store(true); }
 
 private:
-    /**
-     * @brief Query free/total space for each logical drive.
-     * @param snap Snapshot to populate with drive space info.
-     */
-    void queryDriveSpace(DiskSnapshot& snap);
-
-    /**
-     * @brief Read PDH I/O rate counters and assign to drives.
-     * @param snap Snapshot to populate with I/O metrics.
-     */
-    void queryIOCounters(DiskSnapshot& snap);
-
-    /**
-     * @brief Discover per-physical-disk PDH counter instances.
-     */
-    void enumeratePdhInstances();
-
-    PDH_HQUERY   pdhQuery_           = nullptr; ///< PDH query handle for all counters
-    PDH_HCOUNTER readBytesCounter_   = nullptr; ///< Aggregate read bytes/sec counter
-    PDH_HCOUNTER writeBytesCounter_  = nullptr; ///< Aggregate write bytes/sec counter
-    PDH_HCOUNTER readOpsCounter_     = nullptr; ///< Aggregate read ops/sec counter
-    PDH_HCOUNTER writeOpsCounter_    = nullptr; ///< Aggregate write ops/sec counter
-    PDH_HCOUNTER diskTimeCounter_    = nullptr; ///< Aggregate disk time % counter
-    bool         pdhReady_           = false;   ///< True once PDH is initialized
-    bool         firstCollect_       = true;    ///< True until second PDH sample
-
-    /**
-     * @brief PDH counter set for one physical disk instance.
-     */
-    struct PdhDiskCounters {
-        std::string instanceName;              ///< PDH instance name, e.g. "0 C:"
-        PDH_HCOUNTER readBytes  = nullptr;     ///< Read bytes/sec for this disk
-        PDH_HCOUNTER writeBytes = nullptr;     ///< Write bytes/sec for this disk
-        PDH_HCOUNTER readOps    = nullptr;     ///< Read ops/sec for this disk
-        PDH_HCOUNTER writeOps   = nullptr;     ///< Write ops/sec for this disk
-        PDH_HCOUNTER diskTime   = nullptr;     ///< Disk time % for this disk
+    struct DriveHwMeta {
+        std::string volumePath;
+        DWORD       serial = 0;
+        std::string model;
+        std::string interfaceType;
+        int         isSSD       = -1;
+        NvmeHealth  nvme;
+        float       temperature = -1.0f;
+        bool        queried     = false;
+        bool        temperatureSupported = false;
+        std::chrono::steady_clock::time_point temperatureRead{};
     };
-    std::vector<PdhDiskCounters> perDiskCounters_;  ///< Per-physical-disk counters
-    bool perDiskEnumerated_ = false;                ///< True after instance enumeration
 
-    mutable std::mutex mutex_;   ///< Protects current_
-    DiskSnapshot       current_; ///< Latest snapshot
+    struct PdhDiskCounters {
+        std::string  instanceName;
+        PDH_HCOUNTER readBytes  = nullptr;
+        PDH_HCOUNTER writeBytes = nullptr;
+        PDH_HCOUNTER readOps    = nullptr;
+        PDH_HCOUNTER writeOps   = nullptr;
+        PDH_HCOUNTER diskTime   = nullptr;
+        PDH_HCOUNTER queueLen   = nullptr;
+        PDH_HCOUNTER avgSecXfer = nullptr;
+    };
+
+    void initPdh();
+    void closePdh();
+    void enumeratePdhInstances();
+    void queryDriveSpace(DiskSnapshot& snap);
+    void queryIOCounters(DiskSnapshot& snap);
+    void queryDriveHardware(const DiskInfo& disk, DriveHwMeta& meta, bool request,
+                            std::unordered_map<DWORD, NvmeHealth>& controllers) const;
+
+    PDH_HQUERY   pdhQuery_          = nullptr;
+    PDH_HCOUNTER readBytesCounter_  = nullptr;
+    PDH_HCOUNTER writeBytesCounter_ = nullptr;
+    PDH_HCOUNTER readOpsCounter_    = nullptr;
+    PDH_HCOUNTER writeOpsCounter_   = nullptr;
+    PDH_HCOUNTER diskTimeCounter_   = nullptr;
+    bool         pdhReady_          = false;
+
+    std::vector<PdhDiskCounters>                  perDiskCounters_;
+    std::string                                   lastDriveSignature_;
+    std::unordered_map<std::string, DriveHwMeta>  hwCache_;
+    std::chrono::steady_clock::time_point         nextTemperature_{};
+    std::atomic<bool>                             refreshHealth_{false};
+
+    mutable std::mutex mutex_;
+    DiskSnapshot       current_;
 };
 
-#endif
+#endif // _WIN32

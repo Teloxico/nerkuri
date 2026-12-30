@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nerkuri
+Comment=Inspect live system activity and recorded history
+Icon=nerkuri
+Exec=nerkuri
+StartupWMClass=Nerkuri
+Terminal=false
+Categories=System;Monitor;

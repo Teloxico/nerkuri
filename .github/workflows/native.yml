@@ -1,0 +1,88 @@
+name: Native builds
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: Windows-x64
+          - os: ubuntu-24.04
+            platform: Linux-x64
+          - os: macos-26
+            platform: macOS-arm64
+          - os: macos-26-intel
+            platform: macOS-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      PACKAGE: Nerkuri-${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install X11 and OpenGL headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+      - name: Install MinGW
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Select MinGW
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: cygpath -w /ucrt64/bin >> "$GITHUB_PATH"
+      - name: Configure
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '26.0'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - name: Compile
+        run: cmake --build build --parallel 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j 3
+      - name: Stage programs
+        run: cmake --install build --component Nerkuri --prefix Nerkuri
+      - name: Bundle the verified FPS helper
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path Nerkuri/PresentMon
+          $helper = "Nerkuri/PresentMon/PresentMon-2.6.1-x64.exe"
+          Invoke-WebRequest https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe -OutFile $helper
+          if ((Get-FileHash $helper).Hash -ne '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a') { throw 'Unexpected helper checksum' }
+          ./Nerkuri/nerkuri-cli.exe --help
+          if ($LASTEXITCODE) { throw 'CLI startup failed' }
+          Compress-Archive Nerkuri "$env:PACKAGE.zip"
+      - name: Archive Linux programs
+        if: runner.os == 'Linux'
+        run: |
+          ./Nerkuri/nerkuri-cli --help
+          ldd Nerkuri/nerkuri
+          tar -czf "$PACKAGE.tar.gz" Nerkuri
+      - name: Ad hoc sign and archive the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --sign - Nerkuri/Nerkuri.app
+          codesign --verify --strict Nerkuri/Nerkuri.app
+          ./Nerkuri/nerkuri-cli --help
+          file Nerkuri/Nerkuri.app/Contents/MacOS/Nerkuri
+          ditto -c -k --keepParent Nerkuri "$PACKAGE.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ env.PACKAGE }}
+          path: ${{ env.PACKAGE }}.*
+          if-no-files-found: error
+          compression-level: 0

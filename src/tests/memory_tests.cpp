@@ -1,12 +1,10 @@
 /**
  * @file memory_tests.cpp
- * @brief Tests for the Memory monitoring module (snapshot-based API).
+ * @brief Tests for Memory monitoring (including swap 0-100% bounds regression guard).
  */
 
 #include <gtest/gtest.h>
 #include "core/memory/memory_common.h"
-#include <thread>
-#include <chrono>
 
 class MemoryTest : public ::testing::Test {
 protected:
@@ -34,18 +32,9 @@ TEST_F(MemoryTest, UsedLessThanTotal) {
     EXPECT_LE(s.usedBytes, s.totalBytes);
 }
 
-TEST_F(MemoryTest, SwapTotalNonNegative) {
+TEST_F(MemoryTest, SwapInValidRange) {
     auto s = mem->snapshot();
-    // Swap can be 0 if disabled
-    EXPECT_GE(s.swapTotal, 0ULL);
+    EXPECT_LE(s.swapUsed, s.swapTotal);
     EXPECT_GE(s.swapPercent, 0.0f);
-}
-
-TEST_F(MemoryTest, TopProcessNotEmpty) {
-    // Need a moment for the process scan
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    mem->update();
-    auto s = mem->snapshot();
-    // May be empty on some systems — just don't crash
-    SUCCEED();
+    EXPECT_LE(s.swapPercent, 100.0f);
 }

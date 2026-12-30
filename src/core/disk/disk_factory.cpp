@@ -1,26 +1,27 @@
 /**
  * @file disk_factory.cpp
- * @brief Creates the platform-appropriate Disk implementation.
+ * @brief Factory returning a Windows, Linux, or macOS Disk monitor.
  */
 
 #include "disk_common.h"
+#include "../platform.h"
 
-#ifdef _WIN32
+#if RM_PLATFORM_WINDOWS
 #include "disk_windows.h"
-#elif defined(__linux__)
+#elif RM_PLATFORM_MACOS
+#include "disk_macos.h"
+#elif RM_PLATFORM_LINUX
 #include "disk_linux.h"
 #else
 #error "Unsupported platform"
 #endif
 
-/**
- * @brief Create a Disk instance for the current platform.
- * @return Owning pointer to a WindowsDisk or LinuxDisk.
- */
 std::unique_ptr<Disk> createDisk() {
-#ifdef _WIN32
+#if RM_PLATFORM_WINDOWS
     return std::make_unique<WindowsDisk>();
-#elif defined(__linux__)
+#elif RM_PLATFORM_MACOS
+    return std::make_unique<MacOSDisk>();
+#elif RM_PLATFORM_LINUX
     return std::make_unique<LinuxDisk>();
 #else
     return nullptr;

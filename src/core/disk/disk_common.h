@@ -20,6 +20,9 @@ public:
      */
     virtual void update() = 0;
 
+    /// Request one read-only health check on the next collection, where supported.
+    virtual void requestHealthRefresh() {}
+
     /**
      * @brief Get a thread-safe copy of the latest disk metrics.
      * @return Most recent DiskSnapshot.

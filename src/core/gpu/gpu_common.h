@@ -7,6 +7,7 @@
 
 #include "../metrics.h"
 #include <memory>
+#include <unordered_map>
 
 /**
  * @brief Abstract interface for platform-specific GPU monitors.
@@ -25,6 +26,11 @@ public:
      * @return Most recent GpuSnapshot.
      */
     virtual GpuSnapshot snapshot() const = 0;
+
+    /**
+     * @brief Get a thread-safe map of per-process GPU utilization % and dedicated VRAM bytes.
+     */
+    virtual std::unordered_map<int, ProcessGpuUsage> perProcessGpu() const { return {}; }
 };
 
 /**

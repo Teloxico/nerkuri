@@ -1,26 +1,27 @@
 /**
  * @file process_factory.cpp
- * @brief Factory function for creating a platform-specific ProcessManager.
+ * @brief Factory returning a Windows, Linux, or macOS ProcessManager.
  */
 
 #include "process_common.h"
+#include "../platform.h"
 
-#ifdef _WIN32
+#if RM_PLATFORM_WINDOWS
 #include "process_windows.h"
-#elif defined(__linux__)
+#elif RM_PLATFORM_MACOS
+#include "process_macos.h"
+#elif RM_PLATFORM_LINUX
 #include "process_linux.h"
 #else
 #error "Unsupported platform"
 #endif
 
-/**
- * @brief Factory function to create a ProcessManager instance based on the platform.
- * @return std::unique_ptr<ProcessManager> owning the concrete implementation.
- */
 std::unique_ptr<ProcessManager> createProcessManager() {
-#ifdef _WIN32
+#if RM_PLATFORM_WINDOWS
     return std::make_unique<WindowsProcessManager>();
-#elif defined(__linux__)
+#elif RM_PLATFORM_MACOS
+    return std::make_unique<MacOSProcessManager>();
+#elif RM_PLATFORM_LINUX
     return std::make_unique<LinuxProcessManager>();
 #else
     return nullptr;

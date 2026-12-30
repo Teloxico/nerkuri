@@ -2,12 +2,22 @@
 build/
 
 # Generated docs (can be regenerated with Doxygen)
-docs/
+docs/html/
+docs/latex/
 
 # SQLite database files
 *.db
 *.db-shm
 *.db-wal
+
+# Local recorder enrollment, private material and in-progress exports
+reader.key
+writer.key
+public.keys
+writer.lock
+segment-*.rms
+stop.request
+.rm-export-*
 
 # Log files
 *.log
@@ -20,6 +30,3 @@ docs/
 .vscode/
 *.user
 *.suo
-
-# Claude Code local config
-.claude/

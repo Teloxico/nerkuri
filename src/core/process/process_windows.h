@@ -1,6 +1,7 @@
 /**
  * @file process_windows.h
- * @brief Windows implementation of the ProcessManager interface.
+ * @brief Ultra-fast, security-hardened Windows process manager using single-syscall
+ *        NtQuerySystemInformation(SystemProcessInformation) and PID+CreateTime metadata caching.
  */
 
 #pragma once
@@ -9,69 +10,73 @@
 
 #include "process_common.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
-#include <tlhelp32.h>
-#include <psapi.h>
 
-#include <vector>
-#include <unordered_map>
-#include <mutex>
 #include <chrono>
-#include <string>
 #include <cstdint>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 
-#pragma comment(lib, "psapi.lib")
-#pragma comment(lib, "advapi32.lib")
-
-/**
- * @class WindowsProcessManager
- * @brief Gathers process metrics on Windows via Toolhelp32, PSAPI, and
- *        standard Win32 process APIs.
- */
 class WindowsProcessManager : public ProcessManager {
 public:
     WindowsProcessManager();
-    ~WindowsProcessManager() override;
+    ~WindowsProcessManager() override = default;
 
-    void             update()                               override;
-    ProcessSnapshot  snapshot() const                       override;
-    bool             killProcess(int pid)                   override;
-    bool             setProcessPriority(int pid, int pri)   override;
+    void            update()                                  override;
+    ProcessSnapshot snapshot() const                          override;
+    bool            killProcess(int pid, uint64_t startTime = 0)                      override;
+    bool            setProcessPriority(int pid, int pri, uint64_t startTime = 0)      override;
+    bool            setProcessAffinity(int pid, uint64_t mask, uint64_t startTime = 0) override;
+    bool            setProcessEfficiencyMode(int pid, bool en, uint64_t startTime = 0) override;
+
+    int foregroundPid() const override;
+    bool refreshScheduling(ProcessInfo& process) const override;
 
 private:
-    // ---- per-process CPU delta tracking ----
-    struct CpuTimes {
-        ULONGLONG kernel = 0;
-        ULONGLONG user   = 0;
+    HANDLE openControlled(int pid, uint64_t startTime, DWORD rights) const;
+    // The last published row already owns the metadata and I/O counters.
+    // Keep only its index and the CPU times absent from ProcessInfo.
+    struct PrevSample {
+        size_t row = 0;
+        int64_t kernelTime = 0;
+        int64_t userTime = 0;
+        bool metadataValid = false;
+        bool seen = false;
     };
 
-    // ---- per-process I/O delta tracking ----
-    struct IoBytes {
-        uint64_t readBytes  = 0;
-        uint64_t writeBytes = 0;
-    };
+    using PfnNtQuerySystemInformation  = LONG (WINAPI*)(ULONG, PVOID, ULONG, PULONG);
+    using PfnNtQueryInformationProcess = LONG (WINAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+    using PfnGetProcessInformation     = BOOL (WINAPI*)(HANDLE, ULONG, LPVOID, DWORD);
+    using PfnSetProcessInformation     = BOOL (WINAPI*)(HANDLE, ULONG, LPVOID, DWORD);
 
-    // ---- helpers ----
-    static ULONGLONG ftToU64(const FILETIME& ft);
-    std::string      queryProcessPath(HANDLE hProc) const;
-    std::string      queryProcessUser(HANDLE hProc) const;
+    PfnNtQuerySystemInformation  fnNtQuerySysInfo_  = nullptr;
+    PfnNtQueryInformationProcess fnNtQueryProcInfo_ = nullptr;
+    PfnGetProcessInformation     fnGetProcInfo_     = nullptr;
+    PfnSetProcessInformation     fnSetProcInfo_     = nullptr;
 
-    // ---- state ----
+    void queryStaticMeta(DWORD pid, ProcessInfo& info) const;
+    void invalidateMetadata(DWORD pid);
+    std::string queryProcessCmdline(HANDLE hProc) const;
+    std::string queryProcessUser(HANDLE hProc) const;
+    static bool isCriticalProcess(DWORD pid, const std::string& name);
+
     mutable std::mutex mtx_;
     ProcessSnapshot    snap_;
 
-    /// Previous kernel+user times per PID for CPU% delta computation.
-    std::unordered_map<DWORD, CpuTimes> prevTimes_;
-
-    /// Previous I/O bytes per PID for rate computation.
-    std::unordered_map<DWORD, IoBytes> prevIo_;
-
-    /// Wall-clock timestamp of the previous update() call.
+    std::unordered_map<DWORD, PrevSample> prevSamples_;
+    std::mutex cacheMutex_;
+    // Preserve the distinction between explicit HighQoS and automatic OS policy.
+    std::unordered_map<DWORD, uint64_t> restoreHighQos_;
     std::chrono::steady_clock::time_point prevWall_;
     bool hasPrevSample_ = false;
-
-    /// Number of logical processors (for CPU% normalisation).
-    int numProcessors_ = 1;
+    int  numProcessors_ = 1;
+    DWORD selfPid_      = 0;
+    // Single sampling thread. Keep a size hint, never the raw process table.
+    ULONG queryBytes_ = 512 * 1024;
 };
 
 #endif // _WIN32

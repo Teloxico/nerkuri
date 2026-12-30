@@ -1,6 +1,7 @@
 /**
  * @file memory_linux.h
- * @brief Linux implementation of the Memory interface.
+ * @brief Zero-overhead Linux memory monitor using persistent FDs + pread()
+ *        on /proc/meminfo, /proc/vmstat, and /proc/pressure/memory (PSI).
  */
 
 #pragma once
@@ -9,55 +10,46 @@
 
 #include "memory_common.h"
 
-#include <vector>
-#include <mutex>
-#include <string>
 #include <chrono>
 #include <cstdint>
+#include <mutex>
+#include <string>
+#include <vector>
 
-/**
- * @brief Collects memory metrics on Linux via /proc/meminfo, /proc/vmstat, and per-process /proc/[pid]/status.
- */
 class LinuxMemory : public Memory {
 public:
     LinuxMemory();
-    ~LinuxMemory() override = default;
+    ~LinuxMemory() override;
 
-    /**
-     * @brief Sample all memory metrics and update the internal snapshot.
-     */
-    void           update()                  override;
-
-    /**
-     * @brief Return a thread-safe copy of the latest snapshot.
-     * @return Current MemorySnapshot.
-     */
-    MemorySnapshot snapshot() const          override;
+    void           update()         override;
+    MemorySnapshot snapshot() const override;
 
 private:
-    std::chrono::steady_clock::time_point lastProcessScan_; ///< Last time process list was scanned.
-    static constexpr int kProcessScanIntervalSec = 5;       ///< Seconds between process scans.
-    std::string cachedTopName_;                              ///< Name of the top-memory process.
-    uint64_t    cachedTopMem_ = 0;                           ///< RSS of the top process in bytes.
-
-    uint64_t prevPgFault_ = 0;                               ///< Previous pgfault count from /proc/vmstat.
-    std::chrono::steady_clock::time_point prevTime_;         ///< Timestamp of previous update call.
-
-    static constexpr size_t kMaxHistory = 300;               ///< Max usage-history samples kept.
-    std::vector<float> usageHistory_;                        ///< Rolling memory usage percentages.
-
-    mutable std::mutex mutex_;                               ///< Guards current_ for thread safety.
-    MemorySnapshot     current_;                             ///< Latest snapshot, protected by mutex_.
-
-    /**
-     * @brief Scan /proc to find the top 5 processes by RSS.
-     * @param outName  Receives name of the highest-memory process.
-     * @param outMem   Receives its RSS in bytes.
-     * @param topProcs Receives up to 5 top processes sorted by memory.
-     */
+    static std::string preadAll(int fd);
     void scanTopProcess(std::string& outName, uint64_t& outMem,
-                        std::vector<MemorySnapshot::TopProcess>& topProcs);
-    std::vector<MemorySnapshot::TopProcess> cachedTopProcs_; ///< Cached top-5 processes.
+                        std::vector<MemorySnapshot::TopProcess>& topProcs) const;
+
+    double pagesPerKiB_ = 0.25; // pgpgin/pgpgout are KiB, independent of page size
+    int fdMeminfo_ = -1;
+    int fdVmstat_  = -1;
+    int fdPsiMem_  = -1;
+
+    std::chrono::steady_clock::time_point lastProcessScan_;
+    static constexpr int kProcessScanIntervalSec = 5;
+    std::string cachedTopName_;
+    uint64_t    cachedTopMem_ = 0;
+    std::vector<MemorySnapshot::TopProcess> cachedTopProcs_;
+
+    uint64_t prevPgFault_ = 0;
+    uint64_t prevPgpgin_  = 0;
+    uint64_t prevPgpgout_ = 0;
+    std::chrono::steady_clock::time_point prevTime_;
+
+    static constexpr size_t kMaxHistory = 300;
+    std::vector<float> usageHistory_;
+
+    mutable std::mutex mutex_;
+    MemorySnapshot     current_;
 };
 
-#endif
+#endif // __linux__

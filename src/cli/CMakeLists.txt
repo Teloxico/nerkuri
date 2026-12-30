@@ -23,3 +23,6 @@ elseif(UNIX)
     # Add any Linux-specific libraries if necessary
 endif()
 
+if(MINGW)
+    target_link_options(ResourceMonitorCLI PRIVATE -static "$<$<CONFIG:Release>:-Wl,--strip-debug>")
+endif()

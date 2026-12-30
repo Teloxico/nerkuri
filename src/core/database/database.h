@@ -1,17 +1,19 @@
 /**
  * @file database.h
- * @brief SQLite database for persisting resource monitoring metrics.
+ * @brief Hardened SQLite database for persisting and querying resource metrics.
  *
- * Uses WAL journal mode for concurrent read performance and prepared
- * statements to prevent SQL injection.  Supports batch inserts via
- * explicit transactions.
+ * Uses WAL journal mode, busy timeouts, prepared statements, localtime-aligned
+ * range queries, RFC 4180 CSV escaping with formula-injection protection,
+ * persistent alert rules, and downsampled historical time-series queries.
  */
 
 #pragma once
 
 #include "../metrics.h"
-#include <string>
+
 #include <mutex>
+#include <string>
+#include <vector>
 
 struct sqlite3;
 struct sqlite3_stmt;
@@ -24,45 +26,88 @@ public:
     Database(const Database&) = delete;
     Database& operator=(const Database&) = delete;
 
-    /// Create tables and enable WAL.  Returns false on failure.
+    /// @brief Create tables, indexes, and prepared statements.
     bool initialize();
 
-    /// Insert a full MetricData snapshot (CPU, Memory, Network, Disk, GPU).
-    void insertSnapshot(const MetricData& data);
+    /// @brief Insert a full MetricData snapshot in a single atomic transaction.
+    bool insertSnapshot(const MetricData& data, bool boundSession = false);
 
-    /// Insert an alert event.
+    /// @brief Persist an alert event.
     void insertAlertEvent(const AlertEvent& ev);
 
-    /// Delete data older than @p days days.
+    /// @brief Save the full set of alert rules to SQLite (transactional replace).
+    bool saveAlertRules(const std::vector<AlertRule>& rules);
+
+    /// @brief Load persisted alert rules from SQLite.
+    std::vector<AlertRule> loadAlertRules() const;
+
+    /// @brief Load most recent persisted alert events (ordered oldest -> newest).
+    std::vector<AlertEvent> loadRecentAlertEvents(int limit = 200) const;
+
+    // ---- Flight Recorder Incidents ------------------------------------------
+    int  insertIncident(const IncidentSnapshot& inc);
+    std::vector<IncidentSnapshot> loadRecentIncidents(int limit = 50) const;
+
+    // ---- Process Automation Rules -------------------------------------------
+    bool saveAutomationRules(const std::vector<ProcessAutomationRule>& rules);
+    std::vector<ProcessAutomationRule> loadAutomationRules() const;
+
+    // ---- Security Startup Baseline ------------------------------------------
+    bool saveStartupBaseline(const std::vector<StartupEntry>& entries);
+    std::vector<StartupEntry> loadStartupBaseline() const;
+    bool hasStartupBaseline() const;
+
+    // ---- Boot-to-Boot Hardware Baseline & Diff ------------------------------
+    std::vector<HardwareChangeEvent> checkAndUpdateHardwareBaseline(const SystemInfoSnapshot& info);
+    std::vector<HardwareChangeEvent> loadHardwareChanges(int limit = 50) const;
+
+    /// @brief Query downsampled historical time-series from the last @p hours hours (<=0 = all).
+    std::vector<HistoryPoint> queryHistory(int hours, int maxPoints = 600) const;
+
+    /// @brief Return DB file size, row counts per table, and time span.
+    DatabaseStats getStats() const;
+
+    /// @brief Delete rows older than @p days days (aligned with localtime timestamps).
     void pruneOlderThan(int days);
 
-    /// Export all tables to CSV files in @p directory.
-    void exportToCSV(const std::string& directory = ".");
+    /// @brief Checkpoint WAL and reclaim unused pages.
+    bool checkpointAndVacuum();
 
-    /// Export selected tables filtered by timeframe.
-    /// @p timeframeHours  Only rows from the last N hours (<=0 exports all).
-    /// @p cpu,memory,network,disk,gpu  Select which tables to export.
-    /// @p csvFormat  true = comma-separated .csv, false = tab-separated .txt.
-    void exportFiltered(const std::string& directory,
-                        int timeframeHours,
-                        bool cpu, bool memory, bool network, bool disk, bool gpu,
-                        bool csvFormat);
+    /// @brief Export all tables to CSV files in @p directory.
+    ExportResult exportToCSV(const std::string& directory = ".");
+
+    /// @brief Export selected tables filtered by timeframe.
+    /// @param timeframeHours Only rows from the last N hours (<=0 exports all).
+    /// @param csvFormat      true = RFC 4180 CSV (.csv), false = tab-separated (.txt).
+    ExportResult exportFiltered(const std::string& directory,
+                                int timeframeHours,
+                                bool cpu, bool memory, bool network,
+                                bool disk, bool gpu,
+                                bool csvFormat,
+                                bool power = false,
+                                bool alerts = false);
+
+    /// @brief Escape a value for RFC 4180 CSV and neutralize spreadsheet formula injection.
+    static std::string escapeCsvField(const std::string& raw, bool isNumeric = false);
 
 private:
-    sqlite3*      db_     = nullptr;
-    std::string   dbPath_;
+    sqlite3*           db_ = nullptr;
+    std::string        dbPath_;
+    unsigned sessionWrites_ = 0;
     mutable std::mutex mtx_;
 
-    // Prepared statements (lazily initialised in initialize())
-    sqlite3_stmt* stmtCpu_     = nullptr;
-    sqlite3_stmt* stmtMem_     = nullptr;
-    sqlite3_stmt* stmtNet_     = nullptr;
-    sqlite3_stmt* stmtDisk_    = nullptr;
-    sqlite3_stmt* stmtGpu_     = nullptr;
-    sqlite3_stmt* stmtAlert_   = nullptr;
+    sqlite3_stmt* stmtCpu_   = nullptr;
+    sqlite3_stmt* stmtMem_   = nullptr;
+    sqlite3_stmt* stmtNet_   = nullptr;
+    sqlite3_stmt* stmtDisk_  = nullptr;
+    sqlite3_stmt* stmtGpu_   = nullptr;
+    sqlite3_stmt* stmtPower_ = nullptr;
+    sqlite3_stmt* stmtAlert_ = nullptr;
 
-    void prepareStatements();
-    void finalizeStatements();
-    bool exec(const char* sql);
-    std::string currentTimestamp() const;
+    void closeLocked();
+    bool finishWriteLocked(bool ok);
+    void prepareStatementsLocked();
+    void finalizeStatementsLocked();
+    bool execLocked(const char* sql) const;
+    static std::string formatTimestamp(int64_t sampleMs = 0);
 };

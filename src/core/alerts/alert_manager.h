@@ -1,24 +1,25 @@
 /**
  * @file alert_manager.h
- * @brief Rule-based alert engine for resource monitoring.
+ * @brief Thread-safe, deadlock-free rule-based alert engine.
  *
  * AlertManager maintains a set of AlertRules. On each tick the caller
  * invokes evaluate() with the latest MetricData. If a metric breaches
  * its threshold for the configured sustained duration, an AlertEvent is
- * recorded and an optional callback is fired.
- *
- * All public methods are thread-safe (guarded by a mutex).
- * The class does NOT spawn background threads -- the caller drives it.
+ * recorded and an optional callback is invoked OUTSIDE the internal mutex
+ * (preventing re-entrancy deadlocks).
  */
 
 #pragma once
 
 #include "../metrics.h"
 
-#include <vector>
-#include <mutex>
+#include <chrono>
+#include <deque>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 class AlertManager {
 public:
@@ -28,10 +29,9 @@ public:
 
     /**
      * @brief Add a new alert rule.
-     *
-     * The rule's id field is overwritten with a unique auto-incremented value.
+     * @return The auto-assigned unique rule id.
      */
-    void addRule(const AlertRule& rule);
+    int addRule(const AlertRule& rule);
 
     /**
      * @brief Remove a rule by its id.
@@ -39,12 +39,21 @@ public:
     void removeRule(int id);
 
     /**
+     * @brief Enable or disable an existing rule without losing its configuration.
+     */
+    void setRuleEnabled(int id, bool enabled);
+
+    /**
      * @brief Replace an existing rule (matched by id) with updated values.
      *
-     * Runtime fields (triggered, currentValue, sustainedCount) are
-     * preserved from the existing rule if the caller did not change them.
+     * Changing the condition or disabling a rule resets its sustain timer.
      */
     void updateRule(const AlertRule& rule);
+
+    /**
+     * @brief Replace all rules (e.g. when restoring persisted rules from SQLite).
+     */
+    void loadRules(const std::vector<AlertRule>& rules);
 
     /**
      * @brief Return a copy of all rules (including runtime state).
@@ -56,10 +65,14 @@ public:
     /**
      * @brief Check all enabled rules against the latest metrics.
      *
-     * Should be called once per collection tick (typically once per second).
-     * Internally increments sustained counters and fires events as needed.
+     * Unavailable sentinel readings (e.g. -1.0 for missing temperature or GPU
+     * sensors) are safely ignored rather than causing false triggers.
      */
-    void evaluate(const MetricData& data);
+    using Clock = std::chrono::steady_clock;
+    void evaluate(const MetricData& data, Clock::time_point now = Clock::now());
+
+    /// @brief Interrupt ongoing breaches on a sampling gap without clearing events.
+    void resetTiming();
 
     // ---- Event log ----------------------------------------------------------
 
@@ -69,7 +82,12 @@ public:
     std::vector<AlertEvent> getEvents() const;
 
     /**
-     * @brief Clear the event history.
+     * @brief Seed event history (e.g. from SQLite on startup).
+     */
+    void loadEvents(const std::vector<AlertEvent>& events);
+
+    /**
+     * @brief Clear the in-memory event history.
      */
     void clearEvents();
 
@@ -80,27 +98,36 @@ public:
     /**
      * @brief Register a callback invoked each time an alert fires.
      *
-     * Pass nullptr / empty function to unregister.
+     * The callback is always called WITHOUT holding AlertManager's internal
+     * mutex, so calling AlertManager methods inside the callback is safe.
      */
     void setCallback(AlertCallback cb);
+
+    // ---- Helpers ------------------------------------------------------------
+
+    /// @brief Human-readable name for an AlertMetric.
+    static const char* metricName(AlertMetric metric);
+
+    /// @brief Display unit suffix for an AlertMetric ("%", "C", "B/s").
+    static const char* metricUnit(AlertMetric metric);
 
 private:
     mutable std::mutex mtx_;
 
-    std::vector<AlertRule>  rules_;
-    std::vector<AlertEvent> events_;   ///< Capped at kMaxEvents entries.
-    AlertCallback           callback_;
-    int                     nextId_ = 1;
+    std::vector<AlertRule> rules_;
+    std::unordered_map<int, Clock::time_point> breachStarted_;
+    std::deque<AlertEvent> events_;    ///< Capped at kMaxEvents entries (O(1) eviction).
+    AlertCallback          callback_;
+    int                    nextId_ = 1;
 
     static constexpr size_t kMaxEvents = 1000;
 
-    /**
-     * @brief Pull the relevant metric value out of a MetricData bundle.
-     */
-    float extractMetric(const MetricData& data, AlertMetric metric) const;
+    /// @brief Extract value and report whether the metric is currently available.
+    static bool extractMetric(const MetricData& data, AlertMetric metric, float& outValue);
 
-    /**
-     * @brief Return the current wall-clock time as an ISO 8601 string.
-     */
-    std::string currentTimestamp() const;
+    /// @brief Strip control chars and bound length of a rule name.
+    static std::string sanitizeName(const std::string& name);
+
+    /// @brief Return current local wall-clock time as YYYY-MM-DD HH:MM:SS.
+    static std::string currentTimestamp();
 };

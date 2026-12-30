@@ -1,26 +1,29 @@
 /**
  * @file memory_factory.cpp
- * @brief Creates the platform-appropriate Memory implementation.
+ * @brief Factory returning a Windows, Linux, or macOS Memory monitor.
  */
 
 #include "memory_common.h"
+#include "../platform.h"
 
-#ifdef _WIN32
+#if RM_PLATFORM_WINDOWS
 #include "memory_windows.h"
-#elif defined(__linux__)
+#elif RM_PLATFORM_MACOS
+#include "memory_macos.h"
+#elif RM_PLATFORM_LINUX
 #include "memory_linux.h"
 #else
 #error "Unsupported platform"
 #endif
 
-/**
- * @brief Instantiate the correct Memory subclass for the current OS.
- * @return Owning pointer to a WindowsMemory or LinuxMemory instance.
- */
 std::unique_ptr<Memory> createMemory() {
-#ifdef _WIN32
+#if RM_PLATFORM_WINDOWS
     return std::make_unique<WindowsMemory>();
-#else
+#elif RM_PLATFORM_MACOS
+    return std::make_unique<MacOSMemory>();
+#elif RM_PLATFORM_LINUX
     return std::make_unique<LinuxMemory>();
+#else
+    return nullptr;
 #endif
 }

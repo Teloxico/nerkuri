@@ -27,8 +27,12 @@ public:
     virtual CpuSnapshot snapshot() const = 0;
 };
 
+// The Windows dashboard obtains ACPI temperatures from the sensor worker.
+// Standalone CPU consumers keep their native temperature query.
+enum class CpuThermals { Include, External };
+
 /**
  * @brief Create a platform-specific CPU monitor instance.
  * @return Unique pointer to a CPU implementation.
  */
-std::unique_ptr<CPU> createCPU();
+std::unique_ptr<CPU> createCPU(CpuThermals thermals = CpuThermals::Include);
