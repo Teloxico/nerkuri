@@ -82,7 +82,7 @@ private:
     std::mutex trafficMutex_;
     bool trafficEnabled_ = false;
     bool estatsOptIn_ = false;
-    std::optional<bool> isAdmin_;
+    std::optional<bool> canWriteEstats_;
     uint32_t readBlock_ = 0, writeBlock_ = 0;
     std::array<uint32_t, 4> tableBlock_{};
     size_t tableBytes_ = 16384;

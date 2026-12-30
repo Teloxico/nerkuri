@@ -19,6 +19,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <appmodel.h>
 #include <iphlpapi.h>
 #include <netioapi.h>
 #include <tcpmib.h>
@@ -410,8 +411,13 @@ void WindowsNetwork::collectConnections(NetworkSnapshot& local) {
     }
     if (!trafficEnabled_) return;
 
-    if (estatsOptIn_ && !isAdmin_.has_value()) isAdmin_ = isAdministrator();
-    const bool canEnable = estatsOptIn_ && isAdmin_.value_or(false);
+    if (estatsOptIn_ && !canWriteEstats_.has_value()) {
+        // Packaged apps only read existing counters. Never request elevation.
+        UINT32 length = 0;
+        canWriteEstats_ = GetCurrentPackageFullName(&length, nullptr) == APPMODEL_ERROR_NO_PACKAGE
+                       && isAdministrator();
+    }
+    const bool canEnable = estatsOptIn_ && canWriteEstats_.value_or(false);
     struct Reading {
         size_t index;
         WinTcpSample sample;

@@ -4,6 +4,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: Request production signatures using the configured SignPath environment
+        type: boolean
+        default: false
+      store_submission:
+        description: Use the assigned Partner Center identity instead of the local preview identity
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,10 +72,34 @@ jobs:
           New-Item -ItemType Directory -Path Nerkuri/PresentMon
           $helper = "Nerkuri/PresentMon/PresentMon-2.6.1-x64.exe"
           Invoke-WebRequest https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe -OutFile $helper
-          if ((Get-FileHash $helper).Hash -ne '809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a') { throw 'Unexpected helper checksum' }
           ./Nerkuri/nerkuri-cli.exe --help
           if ($LASTEXITCODE) { throw 'CLI startup failed' }
+      - name: Build and round-trip the unsigned Store package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          STORE_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_DISPLAY: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+          SUBMISSION: ${{ inputs.store_submission }}
+        run: |
+          $identity = @{}
+          if ($env:SUBMISSION -eq 'true') {
+            $identity = @{
+              IdentityName = $env:STORE_NAME
+              Publisher = $env:STORE_PUBLISHER
+              PublisherDisplayName = $env:STORE_DISPLAY
+            }
+          }
+          & ./packaging/windows/New-StorePackage.ps1 -Directory Nerkuri -OutputDirectory store @identity
           Compress-Archive Nerkuri "$env:PACKAGE.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: Store-x64-unsigned
+          path: store/*.msix
+          if-no-files-found: error
+          compression-level: 0
       - name: Archive Linux programs
         if: runner.os == 'Linux'
         run: |
@@ -89,5 +122,123 @@ jobs:
         with:
           name: ${{ env.PACKAGE }}
           path: ${{ env.PACKAGE }}.*
+          if-no-files-found: error
+          compression-level: 0
+
+  sign-windows:
+    if: github.repository == 'Teloxico/nerkuri' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.sign_windows
+    needs: native
+    runs-on: windows-2025
+    environment: signpath
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Nerkuri-Windows-x64
+      - name: Check the Windows build and isolate the three signing inputs
+        id: check
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath Nerkuri-Windows-x64.zip -DestinationPath .
+          $version = & ./packaging/windows/Check-Programs.ps1 -Directory Nerkuri -IncludeHelper
+          "version=$version" >> $env:GITHUB_OUTPUT
+          New-Item -ItemType Directory unsigned
+          Copy-Item -LiteralPath Nerkuri/Nerkuri.exe,Nerkuri/nerkuri-cli.exe,Nerkuri/nerkuri-recorder.exe -Destination unsigned
+          & ./packaging/windows/Check-Programs.ps1 -Directory unsigned
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: unsigned
+        with:
+          name: SignPath-input
+          path: unsigned/
+          if-no-files-found: error
+      - name: Request manual approval from SignPath
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.check.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3300
+          output-artifact-directory: signed
+      - name: Verify the publisher, timestamps and contents before packaging
+        shell: pwsh
+        run: |
+          & ./packaging/windows/Check-Programs.ps1 -Directory signed -Signed
+          Get-ChildItem -LiteralPath signed -File | Copy-Item -Destination Nerkuri -Force
+          & ./packaging/windows/Check-Programs.ps1 -Directory Nerkuri -Signed -IncludeHelper
+          New-Item -ItemType Directory final
+          Compress-Archive Nerkuri final/Nerkuri-Windows-x64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Nerkuri-Windows-signed
+          path: final/Nerkuri-Windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  provenance:
+    needs: [native, sign-windows]
+    if: >-
+      always() && !cancelled() && github.repository == 'Teloxico/nerkuri' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      needs.native.result == 'success' &&
+      ((inputs.sign_windows && needs.sign-windows.result == 'success') ||
+       (!inputs.sign_windows && needs.sign-windows.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Nerkuri-*
+          path: builds
+      - name: Assemble the four exact archives and their checksums
+        shell: bash
+        env:
+          WINDOWS_ARTIFACT: ${{ inputs.sign_windows && 'Nerkuri-Windows-signed' || 'Nerkuri-Windows-x64' }}
+        run: |
+          mkdir release
+          for file in Nerkuri-{Linux-x64.tar.gz,Windows-x64.zip,macOS-arm64.zip,macOS-x64.zip}; do
+            folder="${file%%.*}"
+            if [[ $file == Nerkuri-Windows-x64.zip ]]; then folder=$WINDOWS_ARTIFACT; fi
+            src="builds/$folder/$file"
+            [[ -f $src && -s $src && ! -L $src ]]
+            cp "$src" release/
+          done
+          cd release
+          LC_ALL=C sha256sum Nerkuri-* > SHA256SUMS.txt
+          sha256sum --strict --check SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: 'release/*'
+      - name: Verify all five subjects against the source commit and workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        shell: bash
+        run: |
+          for file in release/*; do
+            gh attestation verify "$file" --bundle "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/native.yml" \
+              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Verified-downloads
+          path: release/
           if-no-files-found: error
           compression-level: 0

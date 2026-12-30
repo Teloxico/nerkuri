@@ -1,0 +1,16 @@
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Nerkuri" company-name="Teloxico" original-filename="${file.name}"
+                 product-version="${version}" file-version="${version}">
+      <include path="Nerkuri.exe" />
+      <include path="nerkuri-cli.exe" />
+      <include path="nerkuri-recorder.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

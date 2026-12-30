@@ -15,6 +15,7 @@
 #include <GLFW/glfw3.h>
 #ifdef _WIN32
 #include "windows_renderer.h"
+#include <appmodel.h>
 #include <shobjidl.h>
 namespace { struct RendererUnavailable {}; }
 #else
@@ -415,7 +416,10 @@ void App::shutdown() {
 #ifdef _WIN32
 using GuiArg = const wchar_t*;
 int wmain(int argc, wchar_t** argv) {
-    SetCurrentProcessExplicitAppUserModelID(L"Teloxico.Nerkuri");
+    // Windows assigns the taskbar identity for MSIX installs.
+    UINT32 packageLength = 0;
+    if (GetCurrentPackageFullName(&packageLength, nullptr) == APPMODEL_ERROR_NO_PACKAGE)
+        SetCurrentProcessExplicitAppUserModelID(L"Teloxico.Nerkuri");
     DWORD process;
     if (argc == 1 && GetConsoleProcessList(&process, 1) == 1) FreeConsole();
 #else

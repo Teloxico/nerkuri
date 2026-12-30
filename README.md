@@ -55,6 +55,8 @@ For longer sessions, use **nerkuri-recorder**. Pick separate intervals for CPU, 
 
 [Make your first recording](RECORDER.md) · [Understand coverage](docs/monitoring.md) · [Report a problem](SECURITY.md)
 
+[Privacy](PRIVACY.md) · [Verify downloads and read the code signing policy](CODE_SIGNING.md) · [Package a release](docs/releasing.md)
+
 ## License
 
 Nerkuri is available under the [MIT License](LICENSE). Bundled components retain their [own licenses](packaging/licenses/), including the [IBM Plex font](src/gui/IBM-Plex-LICENSE.txt).

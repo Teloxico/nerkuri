@@ -411,7 +411,8 @@ void App::renderNetworkTab() {
         return;
     }
     if (networkPage_ == ConnectionTest) {
-        note("Connects to the IPv4 address over TCP port 443, falling back to port 53. Also checks the local gateway when available.");
+        note("Tests TCP port 443, then 53 if needed, and checks your gateway when available. "
+             "The target can see your source IP and when you connect.");
         SetNextItemWidth(std::min(width, em(13)));
         if (InputTextWithHint("##target", "IPv4 address", probeTargetIp_, sizeof(probeTargetIp_)))
             invalidProbeTarget_ = false;

@@ -9,7 +9,8 @@ readings. Ctrl+K finds a page or process. Ctrl+M opens the floating view.
 
 Nerkuri starts in memory. To keep a recording, read RECORDER.md before
 running nerkuri-recorder. Keep your passphrase, reader key and public pin
-safe. Exports are plaintext.
+safe. Exports are plaintext. See PRIVACY.md for what stays on your
+computer and CODE_SIGNING.md for instructions to verify your download.
 
 Open a terminal in this folder for the command-line tools.
 
