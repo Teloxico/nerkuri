@@ -14,11 +14,11 @@ Extract the whole archive. Start with your normal user account. The dashboard ke
 
 | Download | Open | Requirements |
 | --- | --- | --- |
-| [Windows](https://github.com/Teloxico/Resource-Management-System/releases) | `Nerkuri.exe` | x64, Direct3D 11 |
-| [Linux](https://github.com/Teloxico/Resource-Management-System/releases) | `./nerkuri` | x64, built on Ubuntu 24.04, X11 or XWayland and OpenGL 3.3 |
-| [macOS](https://github.com/Teloxico/Resource-Management-System/releases) | `Nerkuri.app` | macOS 26, choose Apple silicon or Intel |
+| [Windows x64](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-Windows-x64.zip) | `Nerkuri.exe` | x64, Direct3D 11 |
+| [Linux x64](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-Linux-x64.tar.gz) | `./nerkuri` | x64, built on Ubuntu 24.04, X11 or XWayland and OpenGL 3.3 |
+| [Apple silicon](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-macOS-arm64.zip) · [Intel Mac](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/Nerkuri-macOS-x64.zip) | `Nerkuri.app` | macOS 26 |
 
-These are beta builds. Windows packages are unsigned. Mac builds have a local signature and no Apple notarization. If your computer blocks the download, [build from source](docs/build.md) or follow your organization's software policy.
+[Check the file hashes](https://github.com/Teloxico/Resource-Management-System/releases/download/v1.2.0-beta.1/SHA256SUMS.txt) before opening a download. These are beta builds. Windows packages are unsigned. Mac builds have a local signature and no Apple notarization. If your computer blocks the download, [build from source](docs/build.md) or follow your organization's software policy.
 
 ## Investigate a slowdown
 
@@ -30,7 +30,16 @@ These are beta builds. Windows packages are unsigned. Mac builds have a local si
 | --- | --- |
 | [![Process table with the selected program's memory and disk counters](docs/images/processes.png)](docs/images/processes.png) | [![Network view with received bytes per second and coverage by process](docs/images/traffic.png)](docs/images/traffic.png) |
 
-Press `Ctrl+K` to find a page or action. Type `@` before a process name. `Ctrl+M` switches to the floating monitor. **Settings** includes text size, contrast, sampling, and the fields and opacity of the mini view. On Windows you can also [set up the gaming overlay](docs/monitoring.md#gaming-hud-on-windows).
+Press `Ctrl+K` to find a page or action. Type `@` before a process name. **Settings** includes text size, contrast, sampling, and the fields and opacity of the mini view.
+
+## Keep an eye on a game or a long job
+
+| [Mini view](docs/monitoring.md#mini-view) | [Gaming HUD for Windows](docs/monitoring.md#gaming-hud-on-windows) |
+| --- | --- |
+| ![Floating monitor showing CPU, memory, GPU and transfer speeds](docs/images/mini-view.png) | ![Game overlay with sample application and generated frames, 1% low and frame times](docs/images/gaming-hud.png) |
+| Press `Ctrl+M` to switch views. The readings can fade when you move the pointer over them. | Pick a game under **Settings → Gaming HUD**. Frame timing needs trace access. The split appears only when the capture identifies generated frames. |
+
+*Both previews use sample readings.*
 
 ## Work from a terminal
 
