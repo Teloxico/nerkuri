@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.3
 [CmdletBinding(DefaultParameterSetName='Unsigned')]
 param(
     [Parameter(Mandatory)] [string] $Directory,

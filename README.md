@@ -20,6 +20,8 @@ Extract the whole archive. Start with your normal user account. The dashboard ke
 
 [Check the file hashes](https://github.com/Teloxico/nerkuri/releases/download/v1.2.0-beta.1/SHA256SUMS.txt) before opening a download. These are beta builds. Windows packages are unsigned. Mac builds have a local signature and no Apple notarization. If your computer blocks the download, [build from source](docs/build.md) or follow your organization's software policy.
 
+The first beta predates GitHub attestations. To check the origin of a newer development build, sign in to GitHub, open a successful [main branch build](https://github.com/Teloxico/nerkuri/actions/workflows/native.yml?query=branch%3Amain+is%3Asuccess) and download **Verified-downloads** under **Artifacts**. Extract the outer ZIP, then [verify the archive for your platform](CODE_SIGNING.md#verify-an-attested-build).
+
 ## Investigate a slowdown
 
 1. In **Overview**, click **Peak** beside a resource. All the charts follow the same time marker. Step through samples with the arrow keys. Press `Esc` to return to live readings.
